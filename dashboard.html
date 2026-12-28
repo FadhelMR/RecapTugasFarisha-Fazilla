@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dashboard Tugas</title>
+    <link rel="stylesheet" href="assets/css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  </head>
+  <body>
+    <main class="container">
+      <nav class="navbar">
+        <div class="nav-brand">
+          <strong id="user-greeting">Memuat...</strong>
+          <span id="user-role" class="role-badge"></span>
+        </div>
+        <div class="nav-links" id="nav-links">
+          <a href="dashboard.html" class="nav-btn active">Tambah Tugas</a>
+          <a
+            href="tugas.html?role=farisha"
+            class="nav-btn"
+            data-role-link="farisha"
+            >Farisha</a
+          >
+          <a
+            href="tugas.html?role=fazilla"
+            class="nav-btn"
+            data-role-link="fazilla"
+            >Fazilla</a
+          >
+          <button id="logout-btn" type="button" class="secondary-btn">
+            Keluar
+          </button>
+        </div>
+      </nav>
+
+      <section id="admin-panel" class="hidden">
+        <header class="page-header">
+          <h1>Tambah Tugas Baru</h1>
+          <p class="muted">
+            Pilih target tugas untuk Farisha atau Fazilla, lalu kelola daftar
+            tugas yang sudah dibuat di bawah.
+          </p>
+        </header>
+
+        <form id="add-task-form">
+          <select id="target-role" required>
+            <option value="semua">Semua (Farisha &amp; Fazilla)</option>
+            <option value="farisha">Farisha</option>
+            <option value="fazilla">Fazilla</option>
+          </select>
+          <input
+            type="text"
+            id="task-title"
+            placeholder="Contoh: Merapikan tempat tidur"
+            required
+          />
+          <button type="submit">Tambah Tugas</button>
+        </form>
+
+        <div class="admin-shortcuts">
+          <a href="tugas.html?role=farisha" class="child-shortcut-card">
+            <span>Lihat Tugas Farisha</span>
+            <small>Cek yang sudah &amp; belum dilakukan</small>
+          </a>
+          <a href="tugas.html?role=fazilla" class="child-shortcut-card">
+            <span>Lihat Tugas Fazilla</span>
+            <small>Cek yang sudah &amp; belum dilakukan</small>
+          </a>
+        </div>
+
+        <div id="admin-recap"></div>
+
+        <section class="board">
+          <div class="board-header">
+            <h2>Tugas yang Sudah Dibuat</h2>
+            <span class="badge-summary" id="admin-created-count">0 tugas</span>
+          </div>
+          <div id="admin-created-table"></div>
+        </section>
+      </section>
+
+      <section id="boards"></section>
+    </main>
+
+    <script type="module" src="assets/js/script.js"></script>
+  </body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Daftar Tugas</title>
+    <link rel="stylesheet" href="assets/css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  </head>
+  <body>
+    <main class="container">
+      <nav class="navbar">
+        <div class="nav-brand">
+          <strong id="nav-title">Checklist Tugas</strong>
+          <span id="user-role" class="role-badge"></span>
+        </div>
+        <div class="nav-links" id="nav-links">
+          <a href="dashboard.html" class="nav-btn">Dashboard</a>
+          <a
+            href="tugas.html?role=farisha"
+            class="nav-btn"
+            data-role-link="farisha"
+            >Farisha</a
+          >
+          <a
+            href="tugas.html?role=fazilla"
+            class="nav-btn"
+            data-role-link="fazilla"
+            >Fazilla</a
+          >
+          <button id="logout-btn" type="button" class="secondary-btn">
+            Keluar
+          </button>
+        </div>
+      </nav>
+
+      <header class="page-header">
+        <h1 id="target-heading">Memuat daftar tugas...</h1>
+        <p id="target-summary" class="muted"></p>
+      </header>
+
+      <section id="task-sections" class="split-sections"></section>
+    </main>
+
+    <script type="module" src="assets/js/script.js"></script>
+  </body>
+</html>

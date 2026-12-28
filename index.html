@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Masuk - Checklist Tugas</title>
+    <link rel="stylesheet" href="assets/css/style.css" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  </head>
+  <body class="login-page">
+    <main class="login-card">
+      <header class="login-header">
+        <h1>Masuk</h1>
+        <p>Silakan masuk menggunakan email dan password Anda.</p>
+      </header>
+
+      <form id="login-form" class="auth-form">
+        <div class="form-group">
+          <label for="email">Email</label>
+          <input
+            type="email"
+            id="email"
+            placeholder="nama@email.com"
+            autocomplete="email"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="password">Password</label>
+          <div class="password-field">
+            <input
+              type="password"
+              id="password"
+              placeholder="Masukkan password"
+              autocomplete="current-password"
+              required
+            />
+            <button
+              type="button"
+              id="toggle-password"
+              class="eye-btn"
+              aria-label="Tampilkan atau sembunyikan password"
+            >
+              Lihat
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="login-submit-btn">Masuk</button>
+        <p id="error-msg" class="error-text" aria-live="polite"></p>
+      </form>
+    </main>
+
+    <script type="module" src="assets/js/script.js"></script>
+  </body>
+</html>
