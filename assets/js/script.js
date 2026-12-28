@@ -86,11 +86,66 @@ function setupNavbarAndLogout(profile) {
   }
 }
 
+async function ensureDailyRoutineTasks() {
+  const { data: routines, error: routineErr } = await sb
+    .from("routine_tasks")
+    .select("id, title, target_role, task_type")
+    .eq("is_active", true);
+
+  if (routineErr || !routines || !routines.length) {
+    return;
+  }
+
+  const todayStr = getLocalDateKey(new Date());
+
+  const { data: existingTasks, error: taskErr } = await sb
+    .from("tasks")
+    .select("owner_role, title, created_at");
+
+  if (taskErr) {
+    return;
+  }
+
+  const existingSet = new Set(
+    (existingTasks || []).map((t) => {
+      const dateKey = getLocalDateKey(t.created_at);
+      return `${t.owner_role}__${t.title.trim().toLowerCase()}__${dateKey}`;
+    }),
+  );
+
+  const rowsToInsert = [];
+
+  routines.forEach((r) => {
+    const roles =
+      r.target_role === "semua" ? ["farisha", "fazilla"] : [r.target_role];
+    const cleanTitle = r.title.trim();
+
+    roles.forEach((owner_role) => {
+      const key = `${owner_role}__${cleanTitle.toLowerCase()}__${todayStr}`;
+      if (!existingSet.has(key)) {
+        existingSet.add(key);
+        rowsToInsert.push({
+          owner_role,
+          title: cleanTitle,
+          task_type: r.task_type || "checkbox",
+          note_value: null,
+          is_done: false,
+        });
+      }
+    });
+  });
+
+  if (rowsToInsert.length) {
+    await sb.from("tasks").insert(rowsToInsert);
+  }
+}
+
 async function initDashboard(user) {
   const greetingEl = document.getElementById("user-greeting");
   const roleEl = document.getElementById("user-role");
   const adminPanel = document.getElementById("admin-panel");
   const addTaskForm = document.getElementById("add-task-form");
+  const addRoutineForm = document.getElementById("add-routine-form");
   const adminRecapEl = document.getElementById("admin-recap");
   const adminCreatedTableEl = document.getElementById("admin-created-table");
   const adminCreatedCountEl = document.getElementById("admin-created-count");
@@ -106,6 +161,8 @@ async function initDashboard(user) {
   greetingEl.textContent = `Halo, ${profile.full_name}`;
   roleEl.textContent = profile.role.toUpperCase();
   setupNavbarAndLogout(profile);
+
+  await ensureDailyRoutineTasks();
 
   if (profile.role === "admin") {
     adminPanel.classList.remove("hidden");
@@ -147,6 +204,43 @@ async function initDashboard(user) {
           : capitalize(selectedTarget);
       alert(`Tugas untuk ${labelTarget} berhasil ditambahkan.`);
     });
+
+    if (addRoutineForm) {
+      addRoutineForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const target_role = document.getElementById(
+          "routine-target-role",
+        ).value;
+        const task_type = document.getElementById("routine-task-type").value;
+        const title = document
+          .getElementById("routine-task-title")
+          .value.trim();
+        if (!title) return;
+
+        const { error } = await sb.from("routine_tasks").insert({
+          target_role,
+          task_type,
+          title,
+          is_active: true,
+        });
+
+        if (error) {
+          alert("Gagal menyimpan rutinitas: " + error.message);
+          return;
+        }
+
+        document.getElementById("routine-task-title").value = "";
+        await ensureDailyRoutineTasks();
+        await refreshAdminDashboard(
+          adminRecapEl,
+          adminCreatedTableEl,
+          adminCreatedCountEl,
+        );
+        alert(
+          "Tugas rutin harian berhasil disimpan dan dibuat untuk hari ini.",
+        );
+      });
+    }
 
     await refreshAdminDashboard(
       adminRecapEl,
@@ -342,6 +436,8 @@ async function initTaskDetailPage(user) {
   navTitleEl.textContent = `Halo, ${profile.full_name}`;
   roleEl.textContent = profile.role.toUpperCase();
   setupNavbarAndLogout(profile);
+
+  await ensureDailyRoutineTasks();
 
   const params = new URLSearchParams(window.location.search);
   let targetRole = params.get("role");
@@ -563,6 +659,15 @@ async function renderMonthlySpreadsheet(
       });
     });
   }
+}
+
+function getLocalDateKey(dateInput) {
+  if (!dateInput) return "";
+  const d = new Date(dateInput);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 function getWeekNumber(dateString) {

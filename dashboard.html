@@ -64,6 +64,31 @@
           <button type="submit">Tambah Tugas</button>
         </form>
 
+        <form id="add-routine-form">
+          <p>
+            "Form ini digunakan untuk tugas yang sifatnya untuk setiap hari,
+            agar sistem dapat membuatnya otomatis setiap harinya"
+          </p>
+          <select id="routine-target-role" required>
+            <option value="semua">Rutin Semua (Farisha &amp; Fazilla)</option>
+            <option value="farisha">Rutin Farisha</option>
+            <option value="fazilla">Rutin Fazilla</option>
+          </select>
+          <select id="routine-task-type" required>
+            <option value="checkbox">Centang Biasa</option>
+            <option value="input_text">
+              Ketik Catatan (Misal: Surah &amp; Ayat)
+            </option>
+          </select>
+          <input
+            type="text"
+            id="routine-task-title"
+            placeholder="Tugas rutin harian, misal: Ngaji"
+            required
+          />
+          <button type="submit">Simpan Rutinitas</button>
+        </form>
+
         <div class="admin-shortcuts">
           <a href="tugas.html?role=farisha" class="child-shortcut-card">
             <span>Lihat Tugas Farisha</span>
