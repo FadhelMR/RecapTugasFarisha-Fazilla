@@ -114,6 +114,7 @@ async function initDashboard(user) {
     addTaskForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const selectedTarget = document.getElementById("target-role").value;
+      const taskType = document.getElementById("task-type").value;
       const title = document.getElementById("task-title").value.trim();
       if (!title) return;
 
@@ -123,6 +124,8 @@ async function initDashboard(user) {
       const rowsToInsert = targetRoles.map((owner_role) => ({
         owner_role,
         title,
+        task_type: taskType,
+        note_value: null,
       }));
 
       const { error } = await sb.from("tasks").insert(rowsToInsert);
@@ -158,7 +161,7 @@ async function initDashboard(user) {
 async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
   const { data: tasks, error } = await sb
     .from("tasks")
-    .select("id, owner_role, title, is_done, created_at")
+    .select("id, owner_role, title, task_type, is_done, created_at")
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -188,17 +191,18 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
     </section>
   `;
 
-  // Gabungkan tugas identik (judul sama & dibuat di menit yang sama) untuk Farisha & Fazilla menjadi "Semua"
+  // Gabungkan tugas identik (judul & tipe sama, dibuat di menit yang sama) untuk Farisha & Fazilla menjadi "Semua"
   const groupedMap = new Map();
   tasks.forEach((t) => {
     const minuteKey = t.created_at ? t.created_at.slice(0, 16) : "";
-    const groupKey = `${t.title.trim().toLowerCase()}__${minuteKey}`;
+    const groupKey = `${t.title.trim().toLowerCase()}__${t.task_type || "checkbox"}__${minuteKey}`;
 
     if (!groupedMap.has(groupKey)) {
       groupedMap.set(groupKey, {
         ids: [t.id],
         roles: [t.owner_role],
         title: t.title,
+        task_type: t.task_type || "checkbox",
         created_at: t.created_at,
       });
     } else {
@@ -247,11 +251,15 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
           ${displayRows
             .map((row, idx) => {
               const idsAttr = escapeAttr(row.ids.join(","));
+              const typeLabel =
+                row.task_type === "input_text"
+                  ? `<small class="muted"> (Ketik Catatan)</small>`
+                  : "";
               return `
                 <tr>
                   <td>${idx + 1}</td>
                   <td><span class="chip-role">${escapeHtml(row.targetLabel)}</span></td>
-                  <td class="cell-title">${escapeHtml(row.title)}</td>
+                  <td class="cell-title">${escapeHtml(row.title)}${typeLabel}</td>
                   <td>${getWeekOfMonth(row.created_at)}</td>
                   <td>${formatDate(row.created_at)}</td>
                   <td class="action-cell">
@@ -361,7 +369,7 @@ async function renderMonthlySpreadsheet(
 ) {
   const { data: tasks, error } = await sb
     .from("tasks")
-    .select("id, owner_role, title, is_done, created_at")
+    .select("id, owner_role, title, task_type, note_value, is_done, created_at")
     .eq("owner_role", targetRole)
     .order("created_at", { ascending: false });
 
@@ -404,28 +412,50 @@ async function renderMonthlySpreadsheet(
           if (!weekTasks.length) return "";
 
           const rowsHtml = weekTasks
-            .map(
-              (t, idx) => `
-              <tr class="${t.is_done ? "row-done" : ""}">
-                <td class="col-center">
-                  <input type="checkbox" data-id="${t.id}" ${t.is_done ? "checked" : ""} />
-                </td>
-                <td>${idx + 1}</td>
-                <td class="cell-title ${t.is_done ? "done-text" : ""}">${escapeHtml(t.title)}</td>
-                <td>
-                  <span class="status-pill ${t.is_done ? "pill-done" : "pill-pending"}">
-                    ${t.is_done ? "Sudah Dilakukan" : "Belum Dilakukan"}
-                  </span>
-                </td>
-                <td>${formatDate(t.created_at)}</td>
-                ${
-                  viewerRole === "admin"
-                    ? `<td><button type="button" class="delete-btn" data-del="${t.id}">Hapus</button></td>`
-                    : ""
-                }
-              </tr>
-            `,
-            )
+            .map((t, idx) => {
+              const isTextTask = t.task_type === "input_text";
+              const controlHtml = isTextTask
+                ? `
+                  <div class="note-input-box">
+                    <input
+                      type="text"
+                      class="note-input"
+                      data-note-id="${t.id}"
+                      value="${escapeAttr(t.note_value || "")}"
+                      placeholder="Ketik surah & ayat..."
+                    />
+                    <button type="button" class="save-note-btn" data-save-note="${t.id}">Simpan</button>
+                  </div>
+                `
+                : `<input type="checkbox" data-id="${t.id}" ${t.is_done ? "checked" : ""} />`;
+
+              const detailText =
+                isTextTask && t.note_value
+                  ? `<div class="note-preview">Catatan: ${escapeHtml(t.note_value)}</div>`
+                  : "";
+
+              return `
+                <tr class="${t.is_done ? "row-done" : ""}">
+                  <td class="col-center">${controlHtml}</td>
+                  <td>${idx + 1}</td>
+                  <td class="cell-title ${t.is_done ? "done-text" : ""}">
+                    ${escapeHtml(t.title)}
+                    ${detailText}
+                  </td>
+                  <td>
+                    <span class="status-pill ${t.is_done ? "pill-done" : "pill-pending"}">
+                      ${t.is_done ? "Sudah Dilakukan" : "Belum Dilakukan"}
+                    </span>
+                  </td>
+                  <td>${formatDate(t.created_at)}</td>
+                  ${
+                    viewerRole === "admin"
+                      ? `<td><button type="button" class="delete-btn" data-del="${t.id}">Hapus</button></td>`
+                      : ""
+                  }
+                </tr>
+              `;
+            })
             .join("");
 
           return `
@@ -435,7 +465,7 @@ async function renderMonthlySpreadsheet(
                 <table class="sheet-table">
                   <thead>
                     <tr>
-                      <th class="col-center">Cek</th>
+                      <th class="col-center">Isi / Cek</th>
                       <th>No</th>
                       <th>Tugas</th>
                       <th>Status</th>
@@ -474,6 +504,35 @@ async function renderMonthlySpreadsheet(
       if (updErr) {
         alert("Gagal menyimpan checklist: " + updErr.message);
         cb.checked = !cb.checked;
+        return;
+      }
+
+      await renderMonthlySpreadsheet(
+        targetRole,
+        viewerRole,
+        summaryEl,
+        sectionsEl,
+      );
+    });
+  });
+
+  sectionsEl.querySelectorAll(".save-note-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = Number(btn.dataset.saveNote);
+      const inputEl = sectionsEl.querySelector(`input[data-note-id="${id}"]`);
+      const noteText = inputEl ? inputEl.value.trim() : "";
+      const markDone = noteText.length > 0;
+
+      const { error: noteErr } = await sb
+        .from("tasks")
+        .update({
+          note_value: noteText || null,
+          is_done: markDone,
+        })
+        .eq("id", id);
+
+      if (noteErr) {
+        alert("Gagal menyimpan catatan: " + noteErr.message);
         return;
       }
 

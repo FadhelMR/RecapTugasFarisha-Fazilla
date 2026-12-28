@@ -877,3 +877,32 @@ form.auth-form {
     gap: 4px;
   }
 }
+
+.note-input-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 210px;
+}
+
+.note-input {
+  flex: 1;
+  min-width: 130px;
+  padding: 6px 9px;
+  font-size: 0.82rem;
+  border-radius: 8px;
+}
+
+.save-note-btn {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.note-preview {
+  margin-top: 4px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #047857;
+}
