@@ -43,33 +43,7 @@
           </p>
         </header>
 
-        <form id="add-task-form">
-          <p>"Form ini digunakan untuk tugas yang sifatnya sementara"</p>
-          <select id="target-role" required>
-            <option value="semua">Semua (Farisha &amp; Fazilla)</option>
-            <option value="farisha">Farisha</option>
-            <option value="fazilla">Fazilla</option>
-          </select>
-          <select id="task-type" required>
-            <option value="checkbox">Centang Biasa</option>
-            <option value="input_text">
-              Ketik Catatan (Misal: Surah &amp; Ayat)
-            </option>
-          </select>
-          <input
-            type="text"
-            id="task-title"
-            placeholder="Contoh: Ngaji / Merapikan tempat tidur"
-            required
-          />
-          <button type="submit">Tambah Tugas</button>
-        </form>
-
         <form id="add-routine-form">
-          <p>
-            "Form ini digunakan untuk tugas yang sifatnya untuk setiap hari,
-            agar sistem dapat membuatnya otomatis setiap harinya"
-          </p>
           <select id="routine-target-role" required>
             <option value="semua">Rutin Semua (Farisha &amp; Fazilla)</option>
             <option value="farisha">Rutin Farisha</option>
@@ -87,7 +61,16 @@
             placeholder="Tugas rutin harian, misal: Ngaji"
             required
           />
-          <button type="submit">Simpan Rutinitas</button>
+          <button type="submit" id="submit-routine-btn">
+            Simpan Rutinitas
+          </button>
+          <button
+            type="button"
+            id="cancel-edit-routine-btn"
+            class="clear-btn hidden"
+          >
+            Batal Edit
+          </button>
         </form>
 
         <div class="admin-shortcuts">

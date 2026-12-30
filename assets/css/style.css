@@ -906,3 +906,103 @@ form.auth-form {
   font-weight: 500;
   color: #047857;
 }
+
+.date-filter-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 18px;
+}
+
+.date-filter-box input[type="date"] {
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.clear-btn {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #e2e8f0;
+  color: #1e293b;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clear-btn:hover {
+  background: #cbd5e1;
+}
+
+.horizontal-table-wrap {
+  overflow-x: auto;
+}
+
+.horizontal-sheet-table th,
+.horizontal-sheet-table td {
+  min-width: 120px;
+  vertical-align: top;
+}
+
+.horizontal-sheet-table th:first-child,
+.horizontal-sheet-table td:first-child {
+  min-width: 48px;
+}
+
+.horizontal-sheet-table th:nth-child(2),
+.horizontal-sheet-table td:nth-child(2) {
+  min-width: 180px;
+}
+
+.horizontal-cell-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell-done {
+  background-color: #f0fdf4;
+}
+
+/* Responsivitas layar HP dan tablet kecil */
+@media (max-width: 768px) {
+  .date-filter-box {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .date-filter-box input[type="date"],
+  .clear-btn {
+    width: 100%;
+  }
+
+  .note-input-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .note-input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sheet-table th,
+  .sheet-table td {
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  .pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .page-btn {
+    width: 100%;
+  }
+}

@@ -1,10 +1,23 @@
 const SUPABASE_URL = "https://btwfpoinlcpnsaormbgs.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_B1kyFrBV-jqyJ4Or2jEweQ_Dk9rfxyh";
+const PAGE_SIZE = 10;
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const isLoginPage = Boolean(document.getElementById("login-form"));
 const isTaskDetailPage = Boolean(document.getElementById("task-sections"));
+
+const adminPageState = {
+  page: 1,
+  editingIds: [],
+  editingTitle: "",
+  editingTargetLabel: "",
+};
+
+const detailPageState = {
+  selectedDate: "",
+  page: 1,
+};
 
 if (isLoginPage) {
   const form = document.getElementById("login-form");
@@ -78,15 +91,23 @@ function setupNavbarAndLogout(profile) {
   }
 
   if (profile.role !== "admin") {
+    document
+      .querySelectorAll(
+        'a[href*="dashboard.html"], [data-admin-link], [data-role-link="admin"]',
+      )
+      .forEach((el) => {
+        el.remove();
+      });
+
     document.querySelectorAll("[data-role-link]").forEach((link) => {
       if (link.dataset.roleLink !== profile.role) {
-        link.classList.add("hidden");
+        link.remove();
       }
     });
   }
 }
 
-async function ensureDailyRoutineTasks() {
+async function ensureDailyRoutineTasks(targetRoleFilter = null) {
   const { data: routines, error: routineErr } = await sb
     .from("routine_tasks")
     .select("id, title, target_role, task_type")
@@ -121,6 +142,9 @@ async function ensureDailyRoutineTasks() {
     const cleanTitle = r.title.trim();
 
     roles.forEach((owner_role) => {
+      if (targetRoleFilter && owner_role !== targetRoleFilter) {
+        return;
+      }
       const key = `${owner_role}__${cleanTitle.toLowerCase()}__${todayStr}`;
       if (!existingSet.has(key)) {
         existingSet.add(key);
@@ -140,12 +164,44 @@ async function ensureDailyRoutineTasks() {
   }
 }
 
+function setRoutineFormEditMode(isEditing, targetLabel = "") {
+  const targetRoleSelect = document.getElementById("routine-target-role");
+  const submitBtn = document.getElementById("submit-routine-btn");
+  const cancelBtn = document.getElementById("cancel-edit-routine-btn");
+
+  if (targetRoleSelect) {
+    targetRoleSelect.disabled = isEditing;
+  }
+
+  if (submitBtn) {
+    submitBtn.textContent = isEditing
+      ? `Simpan Edit${targetLabel ? ` (${targetLabel})` : ""}`
+      : "Simpan Rutinitas";
+  }
+
+  if (cancelBtn) {
+    cancelBtn.classList.toggle("hidden", !isEditing);
+  }
+}
+
+function resetRoutineForm() {
+  const titleInput = document.getElementById("routine-task-title");
+  const taskTypeSelect = document.getElementById("routine-task-type");
+  if (titleInput) titleInput.value = "";
+  if (taskTypeSelect) taskTypeSelect.value = "checkbox";
+
+  adminPageState.editingIds = [];
+  adminPageState.editingTitle = "";
+  adminPageState.editingTargetLabel = "";
+  setRoutineFormEditMode(false);
+}
+
 async function initDashboard(user) {
   const greetingEl = document.getElementById("user-greeting");
   const roleEl = document.getElementById("user-role");
   const adminPanel = document.getElementById("admin-panel");
-  const addTaskForm = document.getElementById("add-task-form");
   const addRoutineForm = document.getElementById("add-routine-form");
+  const cancelEditBtn = document.getElementById("cancel-edit-routine-btn");
   const adminRecapEl = document.getElementById("admin-recap");
   const adminCreatedTableEl = document.getElementById("admin-created-table");
   const adminCreatedCountEl = document.getElementById("admin-created-count");
@@ -162,48 +218,16 @@ async function initDashboard(user) {
   roleEl.textContent = profile.role.toUpperCase();
   setupNavbarAndLogout(profile);
 
-  await ensureDailyRoutineTasks();
-
   if (profile.role === "admin") {
     adminPanel.classList.remove("hidden");
     boardsEl.innerHTML = "";
+    setRoutineFormEditMode(false);
 
-    addTaskForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const selectedTarget = document.getElementById("target-role").value;
-      const taskType = document.getElementById("task-type").value;
-      const title = document.getElementById("task-title").value.trim();
-      if (!title) return;
-
-      const targetRoles =
-        selectedTarget === "semua" ? ["farisha", "fazilla"] : [selectedTarget];
-
-      const rowsToInsert = targetRoles.map((owner_role) => ({
-        owner_role,
-        title,
-        task_type: taskType,
-        note_value: null,
-      }));
-
-      const { error } = await sb.from("tasks").insert(rowsToInsert);
-      if (error) {
-        alert("Gagal menambah tugas: " + error.message);
-        return;
-      }
-
-      document.getElementById("task-title").value = "";
-      await refreshAdminDashboard(
-        adminRecapEl,
-        adminCreatedTableEl,
-        adminCreatedCountEl,
-      );
-
-      const labelTarget =
-        selectedTarget === "semua"
-          ? "Farisha & Fazilla"
-          : capitalize(selectedTarget);
-      alert(`Tugas untuk ${labelTarget} berhasil ditambahkan.`);
-    });
+    if (cancelEditBtn) {
+      cancelEditBtn.addEventListener("click", () => {
+        resetRoutineForm();
+      });
+    }
 
     if (addRoutineForm) {
       addRoutineForm.addEventListener("submit", async (e) => {
@@ -217,6 +241,42 @@ async function initDashboard(user) {
           .value.trim();
         if (!title) return;
 
+        if (adminPageState.editingIds.length > 0) {
+          const updatePayload = {
+            title,
+            task_type,
+          };
+          if (task_type === "checkbox") {
+            updatePayload.note_value = null;
+          }
+
+          const { error: taskErr } = await sb
+            .from("tasks")
+            .update(updatePayload)
+            .in("id", adminPageState.editingIds);
+
+          if (taskErr) {
+            alert("Gagal menyimpan perubahan tugas: " + taskErr.message);
+            return;
+          }
+
+          if (adminPageState.editingTitle) {
+            await sb
+              .from("routine_tasks")
+              .update({ title, task_type })
+              .ilike("title", adminPageState.editingTitle);
+          }
+
+          resetRoutineForm();
+          await refreshAdminDashboard(
+            adminRecapEl,
+            adminCreatedTableEl,
+            adminCreatedCountEl,
+          );
+          alert("Perubahan tugas rutin berhasil disimpan.");
+          return;
+        }
+
         const { error } = await sb.from("routine_tasks").insert({
           target_role,
           task_type,
@@ -229,16 +289,26 @@ async function initDashboard(user) {
           return;
         }
 
-        document.getElementById("routine-task-title").value = "";
-        await ensureDailyRoutineTasks();
+        const roles =
+          target_role === "semua" ? ["farisha", "fazilla"] : [target_role];
+        const rowsToInsert = roles.map((owner_role) => ({
+          owner_role,
+          title,
+          task_type,
+          note_value: null,
+          is_done: false,
+        }));
+
+        await sb.from("tasks").insert(rowsToInsert);
+
+        resetRoutineForm();
+        adminPageState.page = 1;
         await refreshAdminDashboard(
           adminRecapEl,
           adminCreatedTableEl,
           adminCreatedCountEl,
         );
-        alert(
-          "Tugas rutin harian berhasil disimpan dan dibuat untuk hari ini.",
-        );
+        alert("Tugas rutin harian berhasil disimpan.");
       });
     }
 
@@ -253,7 +323,7 @@ async function initDashboard(user) {
 }
 
 async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
-  const { data: tasks, error } = await sb
+  const { data: allTasks, error } = await sb
     .from("tasks")
     .select("id, owner_role, title, task_type, is_done, created_at")
     .order("created_at", { ascending: false });
@@ -264,15 +334,20 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
     return;
   }
 
-  const totalTasks = tasks.length;
-  const totalDone = tasks.filter((t) => t.is_done).length;
+  const todayKey = getLocalDateKey(new Date());
+  const todayTasks = (allTasks || []).filter(
+    (t) => getLocalDateKey(t.created_at) === todayKey,
+  );
+
+  const totalTasks = todayTasks.length;
+  const totalDone = todayTasks.filter((t) => t.is_done).length;
   const totalPending = totalTasks - totalDone;
 
   recapEl.innerHTML = `
     <section class="recap-grid">
       <div class="recap-card total">
         <span class="recap-number">${totalTasks}</span>
-        <span class="recap-label">Total Tugas</span>
+        <span class="recap-label">Total Tugas (Hari Ini)</span>
       </div>
       <div class="recap-card done">
         <span class="recap-number">${totalDone}</span>
@@ -285,11 +360,10 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
     </section>
   `;
 
-  // Gabungkan tugas identik (judul & tipe sama, dibuat di menit yang sama) untuk Farisha & Fazilla menjadi "Semua"
   const groupedMap = new Map();
-  tasks.forEach((t) => {
-    const minuteKey = t.created_at ? t.created_at.slice(0, 16) : "";
-    const groupKey = `${t.title.trim().toLowerCase()}__${t.task_type || "checkbox"}__${minuteKey}`;
+  todayTasks.forEach((t) => {
+    const dayKey = getLocalDateKey(t.created_at);
+    const groupKey = `${t.title.trim().toLowerCase()}__${t.task_type || "checkbox"}__${dayKey}`;
 
     if (!groupedMap.has(groupKey)) {
       groupedMap.set(groupKey, {
@@ -324,9 +398,16 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
   }
 
   if (!displayRows.length) {
-    createdTableEl.innerHTML = `<p class="muted">Belum ada tugas yang dibuat.</p>`;
+    createdTableEl.innerHTML = `<p class="muted">Belum ada tugas untuk hari ini (${escapeHtml(formatDate(new Date()))}).</p>`;
     return;
   }
+
+  const totalPages = Math.max(1, Math.ceil(displayRows.length / PAGE_SIZE));
+  if (adminPageState.page > totalPages) {
+    adminPageState.page = totalPages;
+  }
+  const startIdx = (adminPageState.page - 1) * PAGE_SIZE;
+  const pageRows = displayRows.slice(startIdx, startIdx + PAGE_SIZE);
 
   createdTableEl.innerHTML = `
     <div class="table-wrap">
@@ -336,13 +417,11 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
             <th>No</th>
             <th>Untuk</th>
             <th>Tugas</th>
-            <th>Minggu</th>
-            <th>Tanggal</th>
             <th>Aksi</th>
           </tr>
         </thead>
         <tbody>
-          ${displayRows
+          ${pageRows
             .map((row, idx) => {
               const idsAttr = escapeAttr(row.ids.join(","));
               const typeLabel =
@@ -351,14 +430,24 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
                   : "";
               return `
                 <tr>
-                  <td>${idx + 1}</td>
+                  <td>${startIdx + idx + 1}</td>
                   <td><span class="chip-role">${escapeHtml(row.targetLabel)}</span></td>
                   <td class="cell-title">${escapeHtml(row.title)}${typeLabel}</td>
-                  <td>${getWeekOfMonth(row.created_at)}</td>
-                  <td>${formatDate(row.created_at)}</td>
                   <td class="action-cell">
-                    <button type="button" class="edit-btn" data-edit-ids="${idsAttr}" data-title="${escapeAttr(row.title)}">Edit</button>
-                    <button type="button" class="delete-btn" data-del-ids="${idsAttr}">Hapus</button>
+                    <button
+                      type="button"
+                      class="edit-btn"
+                      data-edit-ids="${idsAttr}"
+                      data-title="${escapeAttr(row.title)}"
+                      data-task-type="${escapeAttr(row.task_type || "checkbox")}"
+                      data-target-label="${escapeAttr(row.targetLabel)}"
+                    >Edit</button>
+                    <button
+                      type="button"
+                      class="delete-btn"
+                      data-del-ids="${idsAttr}"
+                      data-title="${escapeAttr(row.title)}"
+                    >Hapus</button>
                   </td>
                 </tr>
               `;
@@ -367,35 +456,42 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
         </tbody>
       </table>
     </div>
+    ${renderPaginationControls(adminPageState.page, totalPages, displayRows.length, "admin")}
   `;
 
+  bindAdminPagination(recapEl, createdTableEl, createdCountEl, totalPages);
+
   createdTableEl.querySelectorAll(".edit-btn").forEach((btn) => {
-    btn.addEventListener("click", async () => {
+    btn.addEventListener("click", () => {
       const ids = (btn.dataset.editIds || "")
         .split(",")
-        .map(Number)
-        .filter(Boolean);
+        .map((v) => Number(v.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (!ids.length) return;
+
       const currentTitle = btn.dataset.title || "";
-      const nextTitle = prompt("Ubah judul tugas:", currentTitle);
+      const currentType =
+        btn.dataset.taskType === "input_text" ? "input_text" : "checkbox";
+      const targetLabel = btn.dataset.targetLabel || "";
 
-      if (nextTitle === null || !ids.length) return;
-      const trimmed = nextTitle.trim();
-      if (!trimmed) {
-        alert("Judul tugas tidak boleh kosong.");
-        return;
+      const titleInput = document.getElementById("routine-task-title");
+      const taskTypeSelect = document.getElementById("routine-task-type");
+      const addRoutineForm = document.getElementById("add-routine-form");
+
+      if (titleInput) titleInput.value = currentTitle;
+      if (taskTypeSelect) taskTypeSelect.value = currentType;
+
+      adminPageState.editingIds = ids;
+      adminPageState.editingTitle = currentTitle;
+      adminPageState.editingTargetLabel = targetLabel;
+      setRoutineFormEditMode(true, targetLabel);
+
+      if (addRoutineForm) {
+        addRoutineForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
-
-      const { error: updErr } = await sb
-        .from("tasks")
-        .update({ title: trimmed })
-        .in("id", ids);
-
-      if (updErr) {
-        alert("Gagal mengedit tugas: " + updErr.message);
-        return;
+      if (titleInput) {
+        titleInput.focus();
       }
-
-      await refreshAdminDashboard(recapEl, createdTableEl, createdCountEl);
     });
   });
 
@@ -403,20 +499,65 @@ async function refreshAdminDashboard(recapEl, createdTableEl, createdCountEl) {
     btn.addEventListener("click", async () => {
       const ids = (btn.dataset.delIds || "")
         .split(",")
-        .map(Number)
-        .filter(Boolean);
+        .map((v) => Number(v.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      const taskTitle = (btn.dataset.title || "").trim();
       if (!ids.length) return;
-      if (!confirm("Yakin ingin menghapus tugas ini?")) return;
 
-      const { error: delErr } = await sb.from("tasks").delete().in("id", ids);
+      const deleteAllDates = confirm(
+        `Hapus "${taskTitle || "tugas ini"}" di SEMUA tanggal (termasuk hari sebelumnya dan rutinitas hariannya)?\n\nKlik OK untuk hapus di semua tanggal & hentikan rutinitasnya, atau Cancel untuk batal.`,
+      );
+      if (!deleteAllDates) return;
+
+      const { error: delErr } = await sb
+        .from("tasks")
+        .delete()
+        .ilike("title", taskTitle);
+
       if (delErr) {
         alert("Gagal menghapus tugas: " + delErr.message);
         return;
       }
 
+      if (taskTitle) {
+        await sb.from("routine_tasks").delete().ilike("title", taskTitle);
+      }
+
+      if (adminPageState.editingIds.some((editId) => ids.includes(editId))) {
+        resetRoutineForm();
+      }
+
       await refreshAdminDashboard(recapEl, createdTableEl, createdCountEl);
     });
   });
+}
+
+function bindAdminPagination(
+  recapEl,
+  createdTableEl,
+  createdCountEl,
+  totalPages,
+) {
+  const prevBtn = createdTableEl.querySelector('[data-page-dir="prev"]');
+  const nextBtn = createdTableEl.querySelector('[data-page-dir="next"]');
+
+  if (prevBtn) {
+    prevBtn.addEventListener("click", async () => {
+      if (adminPageState.page > 1) {
+        adminPageState.page -= 1;
+        await refreshAdminDashboard(recapEl, createdTableEl, createdCountEl);
+      }
+    });
+  }
+
+  if (nextBtn) {
+    nextBtn.addEventListener("click", async () => {
+      if (adminPageState.page < totalPages) {
+        adminPageState.page += 1;
+        await refreshAdminDashboard(recapEl, createdTableEl, createdCountEl);
+      }
+    });
+  }
 }
 
 async function initTaskDetailPage(user) {
@@ -425,6 +566,8 @@ async function initTaskDetailPage(user) {
   const headingEl = document.getElementById("target-heading");
   const summaryEl = document.getElementById("target-summary");
   const sectionsEl = document.getElementById("task-sections");
+  const filterDateInput = document.getElementById("filter-date");
+  const clearDateBtn = document.getElementById("clear-date-filter");
 
   const profile = await getUserProfile(user.id);
   if (!profile) {
@@ -437,8 +580,6 @@ async function initTaskDetailPage(user) {
   roleEl.textContent = profile.role.toUpperCase();
   setupNavbarAndLogout(profile);
 
-  await ensureDailyRoutineTasks();
-
   const params = new URLSearchParams(window.location.search);
   let targetRole = params.get("role");
 
@@ -448,7 +589,39 @@ async function initTaskDetailPage(user) {
     targetRole = "farisha";
   }
 
+  await ensureDailyRoutineTasks(targetRole);
+
   headingEl.textContent = `Tugas ${capitalize(targetRole)}`;
+  detailPageState.selectedDate = "";
+  detailPageState.page = 1;
+
+  if (filterDateInput) {
+    filterDateInput.addEventListener("change", async () => {
+      detailPageState.selectedDate = filterDateInput.value;
+      detailPageState.page = 1;
+      await renderMonthlySpreadsheet(
+        targetRole,
+        profile.role,
+        summaryEl,
+        sectionsEl,
+      );
+    });
+  }
+
+  if (clearDateBtn && filterDateInput) {
+    clearDateBtn.addEventListener("click", async () => {
+      filterDateInput.value = "";
+      detailPageState.selectedDate = "";
+      detailPageState.page = 1;
+      await renderMonthlySpreadsheet(
+        targetRole,
+        profile.role,
+        summaryEl,
+        sectionsEl,
+      );
+    });
+  }
+
   await renderMonthlySpreadsheet(
     targetRole,
     profile.role,
@@ -463,7 +636,9 @@ async function renderMonthlySpreadsheet(
   summaryEl,
   sectionsEl,
 ) {
-  const { data: tasks, error } = await sb
+  const selectedDate = detailPageState.selectedDate;
+
+  const { data: allTasks, error } = await sb
     .from("tasks")
     .select("id, owner_role, title, task_type, note_value, is_done, created_at")
     .eq("owner_role", targetRole)
@@ -474,105 +649,88 @@ async function renderMonthlySpreadsheet(
     return;
   }
 
-  const doneCount = tasks.filter((t) => t.is_done).length;
-  const pendingCount = tasks.length - doneCount;
-  summaryEl.textContent = `Total: ${tasks.length} tugas | Sudah dilakukan: ${doneCount} | Belum dilakukan: ${pendingCount}`;
+  const filteredTasks = selectedDate
+    ? allTasks.filter((t) => getLocalDateKey(t.created_at) === selectedDate)
+    : allTasks;
 
-  if (!tasks.length) {
-    sectionsEl.innerHTML = `<section class="board"><p class="muted">Belum ada tugas untuk ${escapeHtml(capitalize(targetRole))}.</p></section>`;
+  const doneCount = filteredTasks.filter((t) => t.is_done).length;
+  const pendingCount = filteredTasks.length - doneCount;
+  const dateLabel = selectedDate ? ` (${formatDate(selectedDate)})` : "";
+  summaryEl.textContent = `Total${dateLabel}: ${filteredTasks.length} tugas | Sudah dilakukan: ${doneCount} | Belum dilakukan: ${pendingCount}`;
+
+  if (!filteredTasks.length) {
+    sectionsEl.innerHTML = `<section class="board"><p class="muted">Tidak ada tugas untuk ${escapeHtml(capitalize(targetRole))}${dateLabel}.</p></section>`;
     return;
   }
 
-  const monthMap = new Map();
-  tasks.forEach((task) => {
-    const key = getMonthKey(task.created_at);
-    if (!monthMap.has(key)) {
-      monthMap.set(key, {
-        label: formatMonthLabel(task.created_at),
+  const totalPages = Math.max(1, Math.ceil(filteredTasks.length / PAGE_SIZE));
+  if (detailPageState.page > totalPages) {
+    detailPageState.page = totalPages;
+  }
+  const startIdx = (detailPageState.page - 1) * PAGE_SIZE;
+  const pageTasks = filteredTasks.slice(startIdx, startIdx + PAGE_SIZE);
+
+  const dayMap = new Map();
+  pageTasks.forEach((task) => {
+    const dayKey = getLocalDateKey(task.created_at) || "tanpa-tanggal";
+    if (!dayMap.has(dayKey)) {
+      dayMap.set(dayKey, {
+        dayKey,
+        label: formatFullDayDate(task.created_at),
+        weekLabel: getWeekOfMonth(task.created_at),
         items: [],
       });
     }
-    monthMap.get(key).items.push(task);
+    dayMap.get(dayKey).items.push(task);
   });
 
-  sectionsEl.innerHTML = Array.from(monthMap.values())
-    .map((monthGroup) => {
-      const mDone = monthGroup.items.filter((t) => t.is_done).length;
-      const mPending = monthGroup.items.length - mDone;
+  const dayTablesHtml = Array.from(dayMap.values())
+    .map((dayGroup) => {
+      const dDone = dayGroup.items.filter((t) => t.is_done).length;
+      const dPending = dayGroup.items.length - dDone;
 
-      const weeksHtml = [1, 2, 3, 4]
-        .map((weekNum) => {
-          const weekTasks = monthGroup.items.filter(
-            (t) => getWeekNumber(t.created_at) === weekNum,
-          );
-          if (!weekTasks.length) return "";
+      const rowsHtml = dayGroup.items
+        .map((t, idx) => {
+          const isTextTask = t.task_type === "input_text";
+          const controlHtml = isTextTask
+            ? `
+              <div class="note-input-box">
+                <input
+                  type="text"
+                  class="note-input"
+                  data-note-id="${t.id}"
+                  value="${escapeAttr(t.note_value || "")}"
+                  placeholder="Ketik surah & ayat..."
+                />
+                <button type="button" class="save-note-btn" data-save-note="${t.id}">Simpan</button>
+              </div>
+            `
+            : `<input type="checkbox" data-id="${t.id}" ${t.is_done ? "checked" : ""} />`;
 
-          const rowsHtml = weekTasks
-            .map((t, idx) => {
-              const isTextTask = t.task_type === "input_text";
-              const controlHtml = isTextTask
-                ? `
-                  <div class="note-input-box">
-                    <input
-                      type="text"
-                      class="note-input"
-                      data-note-id="${t.id}"
-                      value="${escapeAttr(t.note_value || "")}"
-                      placeholder="Ketik surah & ayat..."
-                    />
-                    <button type="button" class="save-note-btn" data-save-note="${t.id}">Simpan</button>
-                  </div>
-                `
-                : `<input type="checkbox" data-id="${t.id}" ${t.is_done ? "checked" : ""} />`;
-
-              const detailText =
-                isTextTask && t.note_value
-                  ? `<div class="note-preview">Catatan: ${escapeHtml(t.note_value)}</div>`
-                  : "";
-
-              return `
-                <tr class="${t.is_done ? "row-done" : ""}">
-                  <td class="col-center">${controlHtml}</td>
-                  <td>${idx + 1}</td>
-                  <td class="cell-title ${t.is_done ? "done-text" : ""}">
-                    ${escapeHtml(t.title)}
-                    ${detailText}
-                  </td>
-                  <td>
-                    <span class="status-pill ${t.is_done ? "pill-done" : "pill-pending"}">
-                      ${t.is_done ? "Sudah Dilakukan" : "Belum Dilakukan"}
-                    </span>
-                  </td>
-                  <td>${formatDate(t.created_at)}</td>
-                  ${
-                    viewerRole === "admin"
-                      ? `<td><button type="button" class="delete-btn" data-del="${t.id}">Hapus</button></td>`
-                      : ""
-                  }
-                </tr>
-              `;
-            })
-            .join("");
+          const detailText =
+            isTextTask && t.note_value
+              ? `<div class="note-preview">Catatan: ${escapeHtml(t.note_value)}</div>`
+              : "";
 
           return `
-            <div class="week-block">
-              <div class="week-title">Minggu ke-${weekNum} (${weekTasks.length} tugas)</div>
-              <div class="table-wrap">
-                <table class="sheet-table">
-                  <thead>
-                    <tr>
-                      <th class="col-center">Isi / Cek</th>
-                      <th>No</th>
-                      <th>Tugas</th>
-                      <th>Status</th>
-                      <th>Tanggal</th>
-                      ${viewerRole === "admin" ? "<th>Aksi</th>" : ""}
-                    </tr>
-                  </thead>
-                  <tbody>${rowsHtml}</tbody>
-                </table>
-              </div>
-            </div>
+            <tr class="${t.is_done ? "row-done" : ""}">
+              <td class="col-center">${controlHtml}</td>
+              <td>${idx + 1}</td>
+              <td class="cell-title ${t.is_done ? "done-text" : ""}">
+                ${escapeHtml(t.title)}
+                ${detailText}
+              </td>
+              <td>
+                <span class="status-pill ${t.is_done ? "pill-done" : "pill-pending"}">
+                  ${t.is_done ? "Sudah Dilakukan" : "Belum Dilakukan"}
+                </span>
+              </td>
+              ${
+                viewerRole === "admin"
+                  ? `<td><button type="button" class="delete-btn" data-del="${t.id}">Hapus</button></td>`
+                  : ""
+              }
+            </tr>
           `;
         })
         .join("");
@@ -580,14 +738,63 @@ async function renderMonthlySpreadsheet(
       return `
         <section class="board month-card">
           <div class="board-header">
-            <h2>Bulan ${escapeHtml(monthGroup.label)}</h2>
-            <span class="badge-summary">Selesai: ${mDone} | Belum: ${mPending}</span>
+            <h2>${escapeHtml(dayGroup.label)} <small class="muted">(${escapeHtml(dayGroup.weekLabel)})</small></h2>
+            <span class="badge-summary">Selesai: ${dDone} | Belum: ${dPending}</span>
           </div>
-          ${weeksHtml}
+          <div class="table-wrap">
+            <table class="sheet-table">
+              <thead>
+                <tr>
+                  <th class="col-center">Isi / Cek</th>
+                  <th>No</th>
+                  <th>Tugas</th>
+                  <th>Status</th>
+                  ${viewerRole === "admin" ? "<th>Aksi</th>" : ""}
+                </tr>
+              </thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
         </section>
       `;
     })
     .join("");
+
+  sectionsEl.innerHTML = `
+    ${dayTablesHtml}
+    ${renderPaginationControls(detailPageState.page, totalPages, filteredTasks.length, "detail")}
+  `;
+
+  const prevBtn = sectionsEl.querySelector('[data-page-dir="prev"]');
+  const nextBtn = sectionsEl.querySelector('[data-page-dir="next"]');
+
+  if (prevBtn) {
+    prevBtn.addEventListener("click", async () => {
+      if (detailPageState.page > 1) {
+        detailPageState.page -= 1;
+        await renderMonthlySpreadsheet(
+          targetRole,
+          viewerRole,
+          summaryEl,
+          sectionsEl,
+        );
+      }
+    });
+  }
+
+  if (nextBtn) {
+    nextBtn.addEventListener("click", async () => {
+      if (detailPageState.page < totalPages) {
+        detailPageState.page += 1;
+        await renderMonthlySpreadsheet(
+          targetRole,
+          viewerRole,
+          summaryEl,
+          sectionsEl,
+        );
+      }
+    });
+  }
 
   sectionsEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
     cb.addEventListener("change", async () => {
@@ -661,6 +868,29 @@ async function renderMonthlySpreadsheet(
   }
 }
 
+function renderPaginationControls(currentPage, totalPages, totalItems, scope) {
+  if (totalItems <= PAGE_SIZE) {
+    return "";
+  }
+
+  const startItem = (currentPage - 1) * PAGE_SIZE + 1;
+  const endItem = Math.min(totalItems, currentPage * PAGE_SIZE);
+
+  return `
+    <div class="pagination-bar" data-pagination-scope="${escapeAttr(scope)}">
+      <button type="button" class="page-btn" data-page-dir="prev" ${currentPage <= 1 ? "disabled" : ""}>
+        Sebelumnya
+      </button>
+      <span class="page-info">
+        Halaman ${currentPage} dari ${totalPages} (${startItem}–${endItem} dari ${totalItems})
+      </span>
+      <button type="button" class="page-btn" data-page-dir="next" ${currentPage >= totalPages ? "disabled" : ""}>
+        Berikutnya
+      </button>
+    </div>
+  `;
+}
+
 function getLocalDateKey(dateInput) {
   if (!dateInput) return "";
   const d = new Date(dateInput);
@@ -668,6 +898,16 @@ function getLocalDateKey(dateInput) {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+function formatFullDayDate(dateString) {
+  if (!dateString) return "-";
+  return new Date(dateString).toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
 }
 
 function getWeekNumber(dateString) {
@@ -681,22 +921,6 @@ function getWeekNumber(dateString) {
 
 function getWeekOfMonth(dateString) {
   return `Minggu ke-${getWeekNumber(dateString)}`;
-}
-
-function getMonthKey(dateString) {
-  if (!dateString) return "0000-00";
-  const d = new Date(dateString);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  return `${year}-${month}`;
-}
-
-function formatMonthLabel(dateString) {
-  if (!dateString) return "-";
-  return new Date(dateString).toLocaleDateString("id-ID", {
-    month: "long",
-    year: "numeric",
-  });
 }
 
 function formatDate(dateString) {
@@ -714,7 +938,7 @@ function capitalize(str) {
 }
 
 function escapeHtml(str) {
-  return str
+  return String(str)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
